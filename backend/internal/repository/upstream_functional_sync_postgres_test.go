@@ -33,7 +33,7 @@ func TestForkFunctionalSyncPostgresMigrations(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = base.Close() })
 
-	for _, baselineName := range []string{"fresh", "v0.2.18-lqy007700.4", "v0.2.18-lqy007700.5"} {
+	for _, baselineName := range []string{"fresh", "v0.2.18-lqy007700.4", "v0.2.18-lqy007700.5", "v0.2.23-lqy007700.15"} {
 		t.Run(baselineName, func(t *testing.T) {
 			name := fmt.Sprintf("fork_sync_%d", time.Now().UnixNano())
 			_, err := base.Exec("CREATE DATABASE " + name)
@@ -53,9 +53,13 @@ func TestForkFunctionalSyncPostgresMigrations(t *testing.T) {
 				names, err := fs.Glob(migrations.FS, "*.sql")
 				require.NoError(t, err)
 				for _, filename := range names {
-					if filename > "249_group_auth_cache_image_count_billing.sql" ||
+					// The upstream 243 was added after all three fork baselines.
+					if filename == "243_ollama_cloud_channel_monitor_provider.sql" || filename > "253_fork_group_auth_cache_ultrafast.sql" {
+						continue
+					}
+					if baselineName != "v0.2.23-lqy007700.15" && (filename > "249_group_auth_cache_image_count_billing.sql" ||
 						filename == "249_add_usage_logs_api_key_cost_index_notx.sql" ||
-						(baselineName == "v0.2.18-lqy007700.4" && filename > "247_group_hidden_rate_multiplier.sql") {
+						(baselineName == "v0.2.18-lqy007700.4" && filename > "247_group_hidden_rate_multiplier.sql")) {
 						continue
 					}
 					data, err := migrations.FS.ReadFile(filename)
@@ -93,7 +97,7 @@ func TestForkFunctionalSyncPostgresMigrations(t *testing.T) {
 			}
 
 			// SQL-only changes must invalidate both new and existing snapshot fields.
-			for _, assignment := range []string{"image_count_billing=true", "hidden_rate_multiplier=3", "profit_control_enabled=true", "force_openai_ultrafast=true"} {
+			for _, assignment := range []string{"image_count_billing=true", "hidden_rate_multiplier=3", "profit_control_enabled=true", "force_openai_ultrafast=true", "image_price_8k=0.32", "image_rate_independent=true", "image_rate_multiplier=1.4"} {
 				_, err = db.ExecContext(ctx, "DELETE FROM auth_cache_invalidation_outbox")
 				require.NoError(t, err)
 				_, err = db.ExecContext(ctx, "UPDATE groups SET "+assignment+" WHERE id=$1", groupID)
@@ -118,6 +122,8 @@ func TestForkFunctionalSyncPostgresMigrations(t *testing.T) {
 			require.Equal(t, 3.0, *group.HiddenRateMultiplier)
 			require.True(t, group.ImageCountBilling)
 			require.True(t, group.ForceOpenAIUltrafast)
+			require.NotNil(t, group.ImagePrice8K)
+			require.Equal(t, 0.32, *group.ImagePrice8K)
 			group.HiddenRateMultiplier = nil
 			group.ImageCountBilling = false
 			require.NoError(t, repo.Update(ctx, group))
@@ -127,6 +133,9 @@ func TestForkFunctionalSyncPostgresMigrations(t *testing.T) {
 			require.Nil(t, auth.Group.HiddenRateMultiplier)
 			require.False(t, auth.Group.ImageCountBilling)
 			require.True(t, auth.Group.ForceOpenAIUltrafast)
+			require.Equal(t, group.ImagePrice8K, auth.Group.ImagePrice8K)
+			require.True(t, auth.Group.ImageRateIndependent)
+			require.Equal(t, 1.4, auth.Group.ImageRateMultiplier)
 			require.Equal(t, service.PlatformOpenAI, auth.Group.Platform)
 		})
 	}

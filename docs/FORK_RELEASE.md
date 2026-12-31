@@ -27,7 +27,7 @@
 3. 在 GitHub Packages 中确认 `sub2api` 包的可见性。匿名部署要求 Public；私有镜像需要先在部署机器登录 GHCR，并具备 `read:packages` 权限。仓库公开不代表包一定公开。
 4. DockerHub 可选：只有同时配置 Secrets `DOCKERHUB_USERNAME` 和 `DOCKERHUB_TOKEN`，完整发布才会同步推送 `<DOCKERHUB_USERNAME>/sub2api`。只配置其中一个时跳过，默认部署仍使用 GHCR。
 5. `TELEGRAM_BOT_TOKEN` 和 `TELEGRAM_CHAT_ID` 为可选通知配置，未配置时跳过。
-6. 发布成功后会尝试将版本写入默认分支的 `backend/cmd/server/VERSION`。若分支保护阻止 Actions 推送，应由维护者手动同步并检查该任务结果。
+6. 自 v0.2.34 起，先将不带 `v` 的版本号写入 `backend/cmd/server/VERSION` 并提交，再为该提交打标签。工作流会核对版本号，发布后不再回写默认分支。
 
 GitHub Release 安装包和校验和需要能匿名下载。`UPDATE_GITHUB_TOKEN` 仅用于 GitHub REST API 更新检查与版本查询，不会附带到 Release 资源下载；`GITHUB_TOKEN`、`GH_TOKEN` 不作为安装器或运行服务的更新令牌。仅提供该令牌不能保证私有 Release 的安装或升级可用。
 
@@ -35,17 +35,17 @@ GitHub Release 安装包和校验和需要能匿名下载。`UPDATE_GITHUB_TOKEN
 
 普通 `main` 推送触发 CI，不会自动发布。Release 工作流不以 CI 成功为依赖，应先确认测试通过再创建发布标签。
 
-在 Actions 的 **Release → Run workflow** 中选择待发布分支，填写 `tag=main` 并启用 `dry_run`，可先验证构建。完整模式构建前端、一个 Linux amd64 二进制安装包和一个同架构 OCI 镜像，并检查归档和校验和。dry run 不登录或推送镜像、不发布 GitHub Release，也不运行 VERSION 同步或 Telegram 通知。
+在 Actions 的 **Release → Run workflow** 中选择待发布分支，填写 `tag=main` 并启用 `dry_run`，可先验证构建。完整模式构建前端、一个 Linux amd64 二进制安装包和一个同架构 OCI 镜像，并检查归档和校验和。dry run 不登录或推送镜像、不发布 GitHub Release，也不发送 Telegram 通知。
 
 发布使用新的、尚未使用的标签，例如：
 
 ```bash
 # 仅示例：先提交并推送准备发布的代码，再创建标签。
-git tag -a v0.2.18-lqy007700.3 -m "v0.2.18-lqy007700.3" -m "合并官方 v0.2.18；保留隐藏倍率；仅发布 Linux amd64。"
-git push origin v0.2.18-lqy007700.3
+git tag -a v0.2.34-lqy007700.1 -m "v0.2.34-lqy007700.1" -m "合并官方 v0.2.34，保留隐藏倍率和 CPR，仅发布 Linux amd64。"
+git push origin v0.2.34-lqy007700.1
 ```
 
-标签推送触发 Release。也可手动运行工作流，填写已存在的版本标签并关闭 `dry_run`。准备任务锁定标签对应的源码提交，写入构建用 VERSION；发布说明读取附注标签正文，成功后再同步默认分支的版本文件。
+标签推送触发 Release。也可手动运行工作流，填写已存在的版本标签并关闭 `dry_run`。准备任务锁定标签对应的源码提交并校验 VERSION。发布说明读取附注标签正文。仅在手动重发版本号与提交不一致的历史标签时使用 `allow_version_mismatch`。
 
 完整发布包括：
 

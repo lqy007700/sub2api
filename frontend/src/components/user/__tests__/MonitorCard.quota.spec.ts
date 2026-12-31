@@ -64,9 +64,12 @@ describe('MonitorCard quota snapshot visibility', () => {
     expect(wrapper.attributes('tabindex')).toBeUndefined()
   })
 
-  it('keeps the original warning badge for a degraded current status', () => {
+  it('hides only the degraded badge and still shows failed checks', async () => {
     const wrapper = mountCard(makeItem({ primary_status: 'degraded' }))
-    expect(wrapper.get('.bg-amber-100').text()).toBe('monitorCommon.status.degraded')
+    expect(wrapper.text()).not.toContain('monitorCommon.status.degraded')
+    expect(wrapper.find('.bg-amber-100').exists()).toBe(false)
+    await wrapper.setProps({ item: makeItem({ primary_status: 'failed' }) })
+    expect(wrapper.get('.bg-red-100').text()).toBe('monitorCommon.status.failed')
     wrapper.unmount()
   })
 
